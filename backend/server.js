@@ -6,10 +6,22 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import fs from 'fs';
 import sharp from 'sharp';
-import { Profile, Project, CVFile, ContactSubmission } from './models.js';
+import { v2 as cloudinary } from 'cloudinary';
+import dotenv from 'dotenv';
+import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
+import { Profile, Project, CVFile, ContactSubmission, VoiceSetting } from './models.js';
+
+dotenv.config();
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+// Configure Cloudinary
+cloudinary.config({
+  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+  api_key: process.env.CLOUDINARY_API_KEY,
+  api_secret: process.env.CLOUDINARY_API_SECRET,
+});
 
 const app = express();
 app.use(cors({
@@ -36,17 +48,87 @@ mongoose.connect(MONGODB_URI)
 
 // Routes
 
-// Upload endpoint with image compression
+// Upload endpoint - uploads to Cloudinary
+const ALLOWED_FOLDERS = new Set(['portfolio/projects', 'portfolio/profile', 'portfolio/cv', 'portfolio/voice']);
+
+const uploadBufferToCloudinary = (buffer, options) => {
+  return new Promise((resolve, reject) => {
+    const uploadStream = cloudinary.uploader.upload_stream(options, (error, result) => {
+      if (error) return reject(error);
+      resolve(result);
+    });
+    uploadStream.end(buffer);
+  });
+};
+
 app.post('/api/upload', upload.single('file'), async (req, res) => {
   if (!req.file) {
     return res.status(400).json({ error: 'No file uploaded' });
   }
-  
+
+  // Check if user wants local upload (for project images from upload folder)
+  const useLocalStorage = req.query.local === 'true' || req.body?.local === 'true';
+
+  // If using local storage, save to uploads folder
+  if (useLocalStorage) {
+    try {
+      const requestedFolder = req.query.folder || req.body?.folder || 'projects';
+      const localDir = path.join(uploadDir, requestedFolder);
+      if (!fs.existsSync(localDir)) {
+        fs.mkdirSync(localDir, { recursive: true });
+      }
+
+      // Generate unique filename
+      const ext = path.extname(req.file.originalname);
+      const filename = `${Date.now()}-${Math.random().toString(36).substring(2, 9)}${ext}`;
+      const filePath = path.join(localDir, filename);
+
+      // Compress image if it's an image
+      let compressedBuffer = req.file.buffer;
+      const isImage = req.file.mimetype.startsWith('image/');
+
+      if (isImage) {
+        compressedBuffer = await sharp(req.file.buffer)
+          .resize(1920, 1080, {
+            fit: 'inside',
+            withoutEnlargement: true
+          })
+          .webp({ quality: 75, effort: 6 })
+          .toBuffer();
+      }
+
+      // Save to local filesystem
+      fs.writeFileSync(filePath, compressedBuffer);
+
+      // Return local URL
+      const localUrl = `/uploads/${requestedFolder}/${filename}`;
+      return res.json({
+        url: localUrl,
+        filename: req.file.originalname,
+        size: compressedBuffer.length,
+        originalSize: req.file.buffer.length,
+        local_path: filePath,
+        storage: 'local',
+      });
+    } catch (err) {
+      console.error('Local upload error:', err);
+      return res.status(500).json({ error: err?.message || 'Failed to upload file locally' });
+    }
+  }
+
+  // Cloudinary upload (original behavior)
+  if (!process.env.CLOUDINARY_CLOUD_NAME || !process.env.CLOUDINARY_API_KEY || !process.env.CLOUDINARY_API_SECRET) {
+    return res.status(500).json({ error: 'Cloudinary credentials are not configured on the server' });
+  }
+
   try {
-    // Compress image using sharp
+    const requestedFolder = req.query.folder || req.body?.folder;
+    const folder = ALLOWED_FOLDERS.has(requestedFolder) ? requestedFolder : 'portfolio/projects';
+
     let compressedBuffer = req.file.buffer;
-    
-    if (req.file.mimetype.startsWith('image/')) {
+    const isImage = req.file.mimetype.startsWith('image/');
+
+    if (isImage) {
       compressedBuffer = await sharp(req.file.buffer)
         .resize(1920, 1080, {
           fit: 'inside',
@@ -55,24 +137,38 @@ app.post('/api/upload', upload.single('file'), async (req, res) => {
         .webp({ quality: 75, effort: 6 })
         .toBuffer();
     }
-    
-    // Convert to base64 Data URI
-    const b64 = compressedBuffer.toString('base64');
-    const fileUrl = `data:image/webp;base64,${b64}`;
-    
-    res.json({ 
-      url: fileUrl, 
+
+    const result = await uploadBufferToCloudinary(compressedBuffer, {
+      resource_type: isImage ? 'image' : 'auto',
+      folder,
+      quality: isImage ? 'auto' : undefined,
+    });
+
+    res.json({
+      url: result.secure_url,
       filename: req.file.originalname,
       size: compressedBuffer.length,
-      originalSize: req.file.buffer.length
+      originalSize: req.file.buffer.length,
+      cloudinary_id: result.public_id,
+      format: result.format,
+      storage: 'cloudinary',
     });
   } catch (err) {
-    console.error('Image compression error:', err);
-    res.status(500).json({ error: 'Failed to compress image' });
+    console.error('Image compression/Cloudinary upload error:', err);
+    res.status(500).json({ error: err?.message || 'Failed to upload file to Cloudinary' });
   }
 });
 
 // Profiles
+app.get('/api/profiles', async (req, res) => {
+  try {
+    const profile = await Profile.findOne().sort({ updatedAt: -1 });
+    res.json(profile || null);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 app.get('/api/profiles/:userId', async (req, res) => {
   try {
     const profile = await Profile.findOne({ user_id: req.params.userId });
@@ -133,6 +229,23 @@ app.post('/api/projects', async (req, res) => {
   }
 });
 
+app.put('/api/projects/reorder', async (req, res) => {
+  try {
+    const { updates } = req.body;
+    if (!Array.isArray(updates)) {
+      return res.status(400).json({ error: 'updates array is required' });
+    }
+    await Promise.all(
+      updates.map(({ id, display_order }) =>
+        Project.findByIdAndUpdate(id, { display_order })
+      )
+    );
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 app.put('/api/projects/:id', async (req, res) => {
   try {
     const project = await Project.findByIdAndUpdate(req.params.id, req.body, { new: true });
@@ -144,7 +257,12 @@ app.put('/api/projects/:id', async (req, res) => {
 
 app.delete('/api/projects/:id', async (req, res) => {
   try {
-    await Project.findByIdAndDelete(req.params.id);
+    const project = await Project.findByIdAndDelete(req.params.id);
+    if (project?.cloudinary_id) {
+      cloudinary.uploader.destroy(project.cloudinary_id).catch((err) => {
+        console.warn('Cloudinary cleanup warning:', err?.message);
+      });
+    }
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -231,6 +349,228 @@ app.delete('/api/messages/:id', async (req, res) => {
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
+  }
+});
+
+// Voice Comms Settings & Human-Like Neural Synthesis
+// --- Human-like SSML enrichment ---
+// Transforms plain text into natural-sounding SSML with breath pauses,
+// emphasis, pitch variation, and conversational pacing.
+function humanizeTextToSSML(text, voiceId, voiceLocale = 'en-US') {
+  // 1) Add natural breath pauses after sentences - slightly longer for more natural feel
+  let enriched = text
+    .replace(/\.\s+/g, '.<break time="450ms"/> ')
+    .replace(/!\s+/g, '!<break time="400ms"/> ')
+    .replace(/\?\s+/g, '?<break time="500ms"/> ')
+    // 2) Shorter pauses after commas (like natural speech rhythm)
+    .replace(/,\s+/g, ',<break time="220ms"/> ')
+    // 3) Pause after colons and semicolons
+    .replace(/:\s+/g, ':<break time="300ms"/> ')
+    .replace(/;\s+/g, ';<break time="280ms"/> ')
+    // 4) Pause around dashes for dramatic effect
+    .replace(/\s*—\s*/g, '<break time="350ms"/> ')
+    .replace(/\s*–\s*/g, '<break time="300ms"/> ')
+    .replace(/\s+-\s+/g, '<break time="250ms"/> ');
+
+  // 5) Emphasize key action words / power words with stronger emphasis
+  const emphasisWords = /\b(architect|engineer|build|create|deploy|mission|impact|scale|speed|security|extraordinary|powerful|innovative|robust|cutting-edge|full-stack|developer|turning|ideas|real|working|products|solving|tricky|problems|making|things|just|work|fun|stuff|lives|built|shipped|proud|turned|out|idea|project|mind|love|hear|drop|message|awesome|together)\b/gi;
+  enriched = enriched.replace(emphasisWords, '<emphasis level="moderate">$1</emphasis>');
+
+  // 6) Add subtle pitch variation for more natural speech - emphasize questions
+  enriched = enriched.replace(/\?([^<]*$)/g, '?<prosody pitch="+5%">$1</prosody>');
+
+  // 7) Wrap the whole thing in expressive style + fine-tuned prosody.
+  //    Using mstts:express-as with style="chat" makes the neural voice
+  //    sound conversational and warm rather than like a news anchor.
+  //    Slightly slower rate and lower pitch for more human-like delivery
+  const ssml = `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xmlns:mstts="https://www.w3.org/2001/mstts" xml:lang="${voiceLocale}">
+  <voice name="${voiceId}">
+    <mstts:express-as style="chat" styledegree="1.4">
+      <prosody rate="-5%" pitch="-3%" volume="+3%">
+        ${enriched}
+      </prosody>
+    </mstts:express-as>
+  </voice>
+</speak>`;
+  return ssml;
+}
+
+// Infer locale from voice ID (e.g. en-US-AvaMultilingualNeural -> en-US)
+function getVoiceLocale(voiceId) {
+  const match = /^([a-z]{2}-[A-Z]{2})/i.exec(voiceId);
+  return match ? match[1] : 'en-US';
+}
+
+const DEFAULT_VOICE_LINES = [
+  {
+    key: 'welcome',
+    label: 'Welcome Briefing',
+    script:
+      "Hey there, welcome! I'm Nebil — a full-stack developer who loves turning ideas into real, working products. Take a look around, check out my work, and let's connect if something catches your eye.",
+  },
+  {
+    key: 'about',
+    label: 'Character Dossier',
+    script:
+      "So a bit about me — I've been building web apps for over three years now. My go-to stack? React, Next.js, Node, and TypeScript. I really enjoy solving tricky problems and making things that just work.",
+  },
+  {
+    key: 'projects',
+    label: 'Heist Board',
+    script:
+      "Here's where the fun stuff lives — these are real projects I've built and shipped. Each one taught me something new, and I'm pretty proud of how they turned out.",
+  },
+  {
+    key: 'contact',
+    label: 'Secure Dispatch',
+    script:
+      "Got an idea or a project in mind? I'd love to hear about it. Drop me a message below and let's make something awesome together.",
+  },
+];
+
+app.get('/api/voice', async (req, res) => {
+  try {
+    const setting = await VoiceSetting.findOne().sort({ updatedAt: -1 });
+    if (setting) return res.json(setting);
+    return res.json({
+      enabled: true,
+      voice_id: 'en-US-AvaMultilingualNeural',
+      speaking_rate: '-3%',
+      lines: DEFAULT_VOICE_LINES,
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.get('/api/voice/:userId', async (req, res) => {
+  try {
+    const setting = await VoiceSetting.findOne({ user_id: req.params.userId });
+    if (setting) return res.json(setting);
+    return res.json({
+      user_id: req.params.userId,
+      enabled: true,
+      voice_id: 'en-US-AvaMultilingualNeural',
+      speaking_rate: '-3%',
+      lines: DEFAULT_VOICE_LINES,
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/voice', async (req, res) => {
+  try {
+    const { user_id = 'dev-user', enabled, voice_id, speaking_rate, lines } = req.body;
+    let setting = await VoiceSetting.findOne({ user_id });
+    if (setting) {
+      if (typeof enabled === 'boolean') setting.enabled = enabled;
+      if (voice_id) setting.voice_id = voice_id;
+      if (speaking_rate) setting.speaking_rate = speaking_rate;
+      if (Array.isArray(lines)) setting.lines = lines;
+      await setting.save();
+    } else {
+      setting = new VoiceSetting({
+        user_id,
+        enabled: typeof enabled === 'boolean' ? enabled : true,
+        voice_id: voice_id || 'en-US-AvaMultilingualNeural',
+        speaking_rate: speaking_rate || '-3%',
+        lines: Array.isArray(lines) ? lines : DEFAULT_VOICE_LINES,
+      });
+      await setting.save();
+    }
+    res.json(setting);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/voice/synthesize', async (req, res) => {
+  try {
+    const {
+      text,
+      voice_id = 'en-US-AvaMultilingualNeural',
+      speaking_rate = '-3%',
+    } = req.body;
+
+    if (!text || !String(text).trim()) {
+      return res.status(400).json({ error: 'Text script is required' });
+    }
+
+    if (!process.env.CLOUDINARY_CLOUD_NAME || !process.env.CLOUDINARY_API_KEY || !process.env.CLOUDINARY_API_SECRET) {
+      return res.status(500).json({ error: 'Cloudinary credentials are required to store synthesized audio' });
+    }
+
+    const tts = new MsEdgeTTS();
+    // Use highest quality MP3 format (96kbps vs 48kbps)
+    await tts.setMetadata(voice_id, OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3);
+
+    // Build human-like SSML with breath pauses, emphasis, and conversational style
+    const locale = getVoiceLocale(voice_id);
+    const ssml = humanizeTextToSSML(String(text).trim(), voice_id, locale);
+
+    // Use rawToStream for full SSML control (bypasses the default prosody template)
+    const { audioStream } = tts.rawToStream(ssml);
+
+    const chunks = [];
+    await new Promise((resolve, reject) => {
+      audioStream.on('data', (chunk) => chunks.push(chunk));
+      audioStream.on('end', resolve);
+      audioStream.on('error', reject);
+    });
+
+    const audioBuffer = Buffer.concat(chunks);
+    const result = await uploadBufferToCloudinary(audioBuffer, {
+      resource_type: 'video',
+      folder: 'portfolio/voice',
+      format: 'mp3',
+    });
+
+    res.json({
+      url: result.secure_url,
+      cloudinary_id: result.public_id,
+      provider: 'edge-neural-hd',
+      voice_id,
+    });
+  } catch (err) {
+    console.error('Voice synthesis error:', err);
+    res.status(500).json({ error: err?.message || 'Failed to synthesize voice' });
+  }
+});
+
+// Live Neural Voice Stream (ensures visitors always hear human-like neural audio even before pre-generating)
+app.get('/api/voice/stream', async (req, res) => {
+  try {
+    const key = String(req.query.key || 'welcome');
+    const setting = await VoiceSetting.findOne().sort({ updatedAt: -1 });
+    const lines = setting?.lines?.length ? setting.lines : DEFAULT_VOICE_LINES;
+    const line = lines.find((l) => l.key === key) || lines[0];
+
+    if (!line || !line.script) {
+      return res.status(404).json({ error: 'Voice line not found' });
+    }
+
+    if (line.audio_url) {
+      return res.redirect(line.audio_url);
+    }
+
+    const voiceId = setting?.voice_id || 'en-US-AvaMultilingualNeural';
+    const locale = getVoiceLocale(voiceId);
+
+    const tts = new MsEdgeTTS();
+    // Use highest quality format
+    await tts.setMetadata(voiceId, OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3);
+
+    // Build human-like SSML with the same enrichment as the synthesize endpoint
+    const ssml = humanizeTextToSSML(line.script, voiceId, locale);
+    const { audioStream } = tts.rawToStream(ssml);
+
+    res.setHeader('Content-Type', 'audio/mpeg');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    audioStream.pipe(res);
+  } catch (err) {
+    console.error('Voice stream error:', err);
+    res.status(500).json({ error: err?.message || 'Failed to stream neural voice' });
   }
 });
 
