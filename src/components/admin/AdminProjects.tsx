@@ -14,6 +14,7 @@ interface Project {
   live_url: string | null;
   github_url: string | null;
   image_url: string | null;
+  cloudinary_id?: string | null;
   display_order: number;
   is_visible: boolean;
 }
@@ -49,6 +50,7 @@ export const AdminProjects = ({ userId }: AdminProjectsProps) => {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSaving, setIsSaving] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
+  const [useLocalStorage, setUseLocalStorage] = useState(false); // New: toggle for local vs Cloudinary
 
   useEffect(() => {
     fetchProjects();
@@ -146,6 +148,7 @@ export const AdminProjects = ({ userId }: AdminProjectsProps) => {
     setEditingProject(null);
     setFile(null);
     setPreviewUrl(null);
+    setUseLocalStorage(false); // Reset to default (Cloudinary)
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -156,16 +159,23 @@ export const AdminProjects = ({ userId }: AdminProjectsProps) => {
     }
   };
 
-  const uploadImage = async (file: File): Promise<string> => {
-      const formData = new FormData();
-      formData.append('file', file);
-      const uploadRes = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/upload`, {
+  const uploadImage = async (file: File): Promise<{ url: string; cloudinary_id?: string }> => {
+    const formData = new FormData();
+    formData.append('file', file);
+    const folder = useLocalStorage ? 'projects' : 'portfolio/projects';
+    const uploadRes = await fetch(
+      `${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/upload?folder=${folder}&local=${useLocalStorage}`,
+      {
         method: 'POST',
-        body: formData
-      });
-      if (!uploadRes.ok) throw new Error('Failed to upload image');
-      const uploadData = await uploadRes.json();
-      return uploadData.url;
+        body: formData,
+      }
+    );
+    if (!uploadRes.ok) {
+      const errData = await uploadRes.json().catch(() => ({}));
+      throw new Error(errData.error || `Failed to upload image to ${useLocalStorage ? 'local storage' : 'Cloudinary'}`);
+    }
+    const uploadData = await uploadRes.json();
+    return { url: uploadData.url, cloudinary_id: uploadData.cloudinary_id };
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -195,14 +205,17 @@ export const AdminProjects = ({ userId }: AdminProjectsProps) => {
 
     try {
       let finalImageUrl = formData.image_url;
+      let finalCloudinaryId = editingProject?.cloudinary_id || null;
 
       if (file) {
         setIsUploading(true);
         try {
-          finalImageUrl = await uploadImage(file);
-        } catch (uploadError) {
+          const uploaded = await uploadImage(file);
+          finalImageUrl = uploaded.url;
+          finalCloudinaryId = uploaded.cloudinary_id || null;
+        } catch (uploadError: any) {
           console.error('Upload error:', uploadError);
-          toast.error('Failed to upload image');
+          toast.error(uploadError?.message || 'Failed to upload image to Cloudinary');
           setIsSaving(false);
           setIsUploading(false);
           return;
@@ -217,6 +230,7 @@ export const AdminProjects = ({ userId }: AdminProjectsProps) => {
         live_url: formData.live_url || null,
         github_url: formData.github_url || null,
         image_url: finalImageUrl || null,
+        cloudinary_id: finalCloudinaryId,
         user_id: userId,
       };
 
@@ -336,6 +350,11 @@ export const AdminProjects = ({ userId }: AdminProjectsProps) => {
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-3 mb-2">
                     <h3 className="text-lg font-semibold text-foreground">{project.title}</h3>
+                    {project.image_url?.includes('cloudinary.com') && (
+                      <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-[#2ecc71]/15 text-[#2ecc71] border border-[#2ecc71]/30">
+                        Cloudinary
+                      </span>
+                    )}
                     {!project.is_visible && (
                       <span className="text-xs px-2 py-1 rounded bg-secondary text-muted-foreground">
                         Hidden
@@ -461,6 +480,38 @@ export const AdminProjects = ({ userId }: AdminProjectsProps) => {
                         hover:file:bg-primary/90"
                         />
                       </div>
+                    </div>
+
+                    {/* Storage Option Toggle */}
+                    <div className="space-y-2">
+                      <label className="text-sm font-medium text-foreground">Storage</label>
+                      <div className="flex items-center gap-4">
+                        <label className="flex items-center gap-2 cursor-pointer">
+                          <input
+                            type="radio"
+                            name="storage"
+                            checked={!useLocalStorage}
+                            onChange={() => setUseLocalStorage(false)}
+                            className="radio-luxury"
+                          />
+                          <span className="text-sm text-foreground">Cloudinary (CDN, persistent)</span>
+                        </label>
+                        <label className="flex items-center gap-2 cursor-pointer">
+                          <input
+                            type="radio"
+                            name="storage"
+                            checked={useLocalStorage}
+                            onChange={() => setUseLocalStorage(true)}
+                            className="radio-luxury"
+                          />
+                          <span className="text-sm text-foreground">Local Uploads Folder (/uploads/projects)</span>
+                        </label>
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        {useLocalStorage
+                          ? 'Images stored locally in backend/uploads/projects/ - served via /uploads/projects/'
+                          : 'Images uploaded to Cloudinary CDN - globally cached and optimized'}
+                      </p>
                     </div>
 
                     <div className="space-y-2">

@@ -63,11 +63,14 @@ export const AdminCV = ({ userId }: AdminCVProps) => {
     try {
       const formData = new FormData();
       formData.append('file', file);
-      const uploadRes = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/upload`, {
-        method: 'POST',
-        body: formData
-      });
-      if (!uploadRes.ok) throw new Error('Failed to upload CV file');
+      const uploadRes = await fetch(
+        `${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/upload?folder=portfolio/cv`,
+        {
+          method: 'POST',
+          body: formData,
+        }
+      );
+      if (!uploadRes.ok) throw new Error('Failed to upload CV file to Cloudinary');
       const uploadData = await uploadRes.json();
       const publicUrl = uploadData.url;
 
@@ -78,7 +81,8 @@ export const AdminCV = ({ userId }: AdminCVProps) => {
           user_id: userId,
           file_url: publicUrl,
           file_name: file.name,
-        })
+          cloudinary_id: uploadData.cloudinary_id,
+        }),
       });
       if (!saveRes.ok) throw new Error('Failed to save CV info');
 

@@ -129,34 +129,43 @@ export const AdminProfile = ({ userId }: AdminProfileProps) => {
     }
 
     try {
-      const fileExt = file.name.split('.').pop();
-      const fileName = `${userId}/photo.${fileExt}`;
-
       const formData = new FormData();
       formData.append('file', file);
-      const uploadRes = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/upload`, {
-        method: 'POST',
-        body: formData
-      });
-      
-      if (!uploadRes.ok) throw new Error('Failed to upload image');
+      const uploadRes = await fetch(
+        `${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/upload?folder=portfolio/profile`,
+        {
+          method: 'POST',
+          body: formData,
+        }
+      );
+
+      if (!uploadRes.ok) {
+        const errData = await uploadRes.json().catch(() => ({}));
+        throw new Error(errData.error || 'Failed to upload image to Cloudinary');
+      }
       const uploadData = await uploadRes.json();
       const publicUrl = uploadData.url;
+      const cloudinaryId = uploadData.cloudinary_id;
 
-      if (profile) {
-        const updateRes = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/profiles`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ user_id: userId, photo_url: publicUrl })
-        });
-        if (!updateRes.ok) throw new Error('Failed to update profile photo');
-      }
+      const updateRes = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/profiles`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          user_id: userId,
+          name: formData ? profile?.name || 'Nebil Esmael' : 'Nebil Esmael',
+          title: profile?.title || 'Full-Stack Developer',
+          headline: profile?.headline || 'Architecting scalable web applications.',
+          photo_url: publicUrl,
+          cloudinary_id: cloudinaryId,
+        }),
+      });
+      if (!updateRes.ok) throw new Error('Failed to update profile photo');
 
-      toast.success('Photo uploaded');
+      toast.success('Photo uploaded to Cloudinary');
       fetchProfile();
-    } catch (error) {
+    } catch (error: any) {
       console.error('Error uploading photo:', error);
-      toast.error('Failed to upload photo');
+      toast.error(error?.message || 'Failed to upload photo');
     }
   };
 
