@@ -1,67 +1,58 @@
-import { motion } from 'framer-motion';
-import { Github, Linkedin, Mail, Heart } from 'lucide-react';
+import { Github, Linkedin, Mail, ShieldCheck } from 'lucide-react';
 
 export const Footer = () => {
   const currentYear = new Date().getFullYear();
 
   return (
-    <footer className="py-12 border-t border-border/50">
-      <div className="container mx-auto px-6 lg:px-12">
+    <footer className="py-10 bg-[#080D10] border-t border-white/10">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-10">
         <div className="flex flex-col md:flex-row items-center justify-between gap-6">
-          {/* Logo */}
-          <motion.div
-            initial={{ opacity: 0 }}
-            whileInView={{ opacity: 1 }}
-            viewport={{ once: true }}
-            className="text-lg font-display font-semibold tracking-tight text-foreground"
-          >
-            <span className="text-primary">{'<'}</span>
-            NE
-            <span className="text-primary">{'/>'}</span>
-          </motion.div>
+          {/* Emblem */}
+          <div className="flex items-center gap-3">
+            <span className="font-display font-bold text-lg tracking-wider text-white uppercase">
+              <span className="text-[#2ecc71]">{'<'}</span>
+              NEBIL.ESMAEL
+              <span className="text-[#2ecc71]">{'/>'}</span>
+            </span>
+            <span className="hidden sm:inline-flex items-center gap-1.5 font-mono text-[11px] text-[#2ecc71] px-2.5 py-0.5 bg-[#2ecc71]/10 border border-[#2ecc71]/25">
+              <ShieldCheck size={12} />
+              SYSTEM OPERATIONAL
+            </span>
+          </div>
 
           {/* Social Links */}
-          <motion.div
-            initial={{ opacity: 0 }}
-            whileInView={{ opacity: 1 }}
-            viewport={{ once: true }}
-            transition={{ delay: 0.1 }}
-            className="flex items-center gap-6"
-          >
+          <div className="flex items-center gap-4">
             <a
               href="https://github.com/nebilesmaelsuleyman"
               target="_blank"
               rel="noopener noreferrer"
-              className="text-muted-foreground hover:text-primary transition-colors duration-300"
+              aria-label="GitHub"
+              className="p-2 bg-[#111920] border border-white/10 text-gray-400 hover:text-[#2ecc71] hover:border-[#2ecc71]/50 gta-chamfer-sm transition-all"
             >
-              <Github size={20} />
+              <Github size={18} />
             </a>
             <a
               href="https://www.linkedin.com/in/nebil-esmael-85846b2b8/"
               target="_blank"
               rel="noopener noreferrer"
-              className="text-muted-foreground hover:text-primary transition-colors duration-300"
+              aria-label="LinkedIn"
+              className="p-2 bg-[#111920] border border-white/10 text-gray-400 hover:text-[#2ecc71] hover:border-[#2ecc71]/50 gta-chamfer-sm transition-all"
             >
-              <Linkedin size={20} />
+              <Linkedin size={18} />
             </a>
             <a
               href="mailto:nebilesmaelsuleyman@gmail.com"
-              className="text-muted-foreground hover:text-primary transition-colors duration-300"
+              aria-label="Email"
+              className="p-2 bg-[#111920] border border-white/10 text-gray-400 hover:text-[#2ecc71] hover:border-[#2ecc71]/50 gta-chamfer-sm transition-all"
             >
-              <Mail size={20} />
+              <Mail size={18} />
             </a>
-          </motion.div>
+          </div>
 
           {/* Copyright */}
-          <motion.p
-            initial={{ opacity: 0 }}
-            whileInView={{ opacity: 1 }}
-            viewport={{ once: true }}
-            transition={{ delay: 0.2 }}
-            className="text-sm text-muted-foreground flex items-center gap-1"
-          >
-            © {currentYear} Nebil Esmael. Made with <Heart size={14} className="text-destructive" />
-          </motion.p>
+          <p className="font-mono text-xs text-gray-500 uppercase tracking-wider">
+            © {currentYear} NEBIL ESMAEL // ALL RIGHTS RESERVED
+          </p>
         </div>
       </div>
     </footer>
