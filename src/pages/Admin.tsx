@@ -5,6 +5,7 @@ import {
   FileText,
   User,
   MessageSquare,
+  Mic,
   Menu,
   X,
   AlertTriangle
@@ -13,16 +14,18 @@ import { AdminProjects } from '@/components/admin/AdminProjects';
 import { AdminProfile } from '@/components/admin/AdminProfile';
 import { AdminCV } from '@/components/admin/AdminCV';
 import { AdminMessages } from '@/components/admin/AdminMessages';
+import { AdminVoice } from '@/components/admin/AdminVoice';
 
 // ⚠️  DEV ONLY — auth bypassed for local testing
 const DEV_USER_ID = import.meta.env.VITE_ADMIN_USER_ID ?? 'dev-user';
 
-type AdminTab = 'projects' | 'profile' | 'cv' | 'messages';
+type AdminTab = 'projects' | 'profile' | 'cv' | 'voice' | 'messages';
 
 const navItems: { id: AdminTab; label: string; icon: React.ReactNode }[] = [
   { id: 'projects', label: 'Projects', icon: <FolderKanban size={20} /> },
   { id: 'profile', label: 'Profile', icon: <User size={20} /> },
   { id: 'cv', label: 'CV', icon: <FileText size={20} /> },
+  { id: 'voice', label: 'Voice Studio', icon: <Mic size={20} /> },
   { id: 'messages', label: 'Messages', icon: <MessageSquare size={20} /> },
 ];
 
@@ -109,16 +112,22 @@ const Admin = () => {
       {/* Main content */}
       <div className="flex-1 flex flex-col min-h-screen">
         {/* Header */}
-        <header className="h-20 border-b border-border flex items-center px-6 gap-4">
-          <button
-            onClick={() => setIsSidebarOpen(true)}
-            className="lg:hidden text-muted-foreground hover:text-foreground"
-          >
-            <Menu size={24} />
-          </button>
-          <h1 className="text-xl font-semibold text-foreground capitalize">
-            {activeTab}
-          </h1>
+        <header className="h-20 border-b border-white/10 bg-[#0D1419]/80 backdrop-blur-md flex items-center justify-between px-6 gap-4">
+          <div className="flex items-center gap-4">
+            <button
+              onClick={() => setIsSidebarOpen(true)}
+              className="lg:hidden text-muted-foreground hover:text-foreground"
+            >
+              <Menu size={24} />
+            </button>
+            <h1 className="text-xl font-display font-bold text-foreground uppercase tracking-wider">
+              {activeTab}
+            </h1>
+          </div>
+          <span className="hidden sm:inline-flex items-center gap-2 px-3 py-1 bg-[#2ecc71]/10 border border-[#2ecc71]/30 font-mono text-[11px] text-[#2ecc71] uppercase">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#2ecc71] animate-pulse" />
+            Cloudinary Media Storage
+          </span>
         </header>
 
         {/* Content */}
@@ -126,6 +135,7 @@ const Admin = () => {
           {activeTab === 'projects' && <AdminProjects userId={userId} />}
           {activeTab === 'profile' && <AdminProfile userId={userId} />}
           {activeTab === 'cv' && <AdminCV userId={userId} />}
+          {activeTab === 'voice' && <AdminVoice userId={userId} />}
           {activeTab === 'messages' && <AdminMessages />}
         </main>
       </div>
