@@ -15,40 +15,36 @@ export default {
   	extend: {
   		fontFamily: {
   			display: [
-  				'Playfair Display"',
-  				'serif'
+  				'Chakra Petch',
+  				'Space Grotesk',
+  				'sans-serif'
+  			],
+  			poster: [
+  				'Bebas Neue',
+  				'Chakra Petch',
+  				'sans-serif'
   			],
   			sans: [
-  				'Work Sans',
+  				'Space Grotesk',
   				'ui-sans-serif',
   				'system-ui',
   				'-apple-system',
   				'BlinkMacSystemFont',
   				'Segoe UI',
   				'Roboto',
-  				'Helvetica Neue',
-  				'Arial',
-  				'Noto Sans',
   				'sans-serif'
   			],
   			serif: [
-  				'Lora',
-  				'ui-serif',
   				'Georgia',
-  				'Cambria',
-  				'Times New Roman',
-  				'Times',
   				'serif'
   			],
   			mono: [
-  				'Inconsolata',
+  				'JetBrains Mono',
   				'ui-monospace',
   				'SFMono-Regular',
   				'Menlo',
   				'Monaco',
   				'Consolas',
-  				'Liberation Mono',
-  				'Courier New',
   				'monospace'
   			]
   		},
