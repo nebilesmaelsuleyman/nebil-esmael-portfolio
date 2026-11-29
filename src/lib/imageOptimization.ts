@@ -72,6 +72,58 @@ export const estimateLoadTime = (sizeInBytes: number, connectionSpeed: 'slow' | 
 };
 
 /**
+ * Shrink an image in the browser before upload so the request and later
+ * page render stay small. GIFs and SVGs are left untouched.
+ */
+export const compressImageFile = async (
+  file: File,
+  options?: { maxWidth?: number; maxHeight?: number; quality?: number }
+): Promise<File> => {
+  if (!file.type.startsWith('image/') || file.type === 'image/gif' || file.type === 'image/svg+xml') {
+    return file;
+  }
+
+  const maxWidth = options?.maxWidth ?? 1600;
+  const maxHeight = options?.maxHeight ?? 1600;
+  const quality = options?.quality ?? 0.75;
+
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, maxWidth / bitmap.width, maxHeight / bitmap.height);
+  const width = Math.max(1, Math.round(bitmap.width * scale));
+  const height = Math.max(1, Math.round(bitmap.height * scale));
+
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    bitmap.close();
+    return file;
+  }
+
+  ctx.drawImage(bitmap, 0, 0, width, height);
+  bitmap.close();
+
+  const blob = await new Promise<Blob | null>((resolve) => {
+    canvas.toBlob(resolve, 'image/webp', quality);
+  });
+
+  if (!blob || blob.size >= file.size) return file;
+
+  const name = file.name.replace(/\.[^.]+$/, '') + '.webp';
+  return new File([blob], name, { type: 'image/webp', lastModified: Date.now() });
+};
+
+/**
+ * Ask Cloudinary for a smaller, modern format when the stored URL is full-size.
+ */
+export const optimizeDeliveryUrl = (url: string, width = 960): string => {
+  if (!url.includes('res.cloudinary.com') || !url.includes('/upload/')) return url;
+  if (url.includes('/upload/f_auto') || url.includes('/upload/q_auto')) return url;
+  return url.replace('/upload/', `/upload/f_auto,q_auto,w_${width},c_limit/`);
+};
+
+/**
  * Optimize image URL for web (compress and convert format)
  * This is handled server-side, but this utility helps track optimization
  */

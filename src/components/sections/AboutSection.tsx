@@ -1,7 +1,8 @@
 import { useRef, useState, useEffect } from 'react';
 import { motion, useInView } from 'framer-motion';
 import { Shield, Cpu, Database, Wrench, Award } from 'lucide-react';
-import developerPhoto from '@/assets/insuit2.png';
+import developerPhoto from '@/assets/insuit2.webp';
+import { optimizeDeliveryUrl } from '@/lib/imageOptimization';
 
 type SkillCategory = 'frontend' | 'backend' | 'database' | 'tools';
 
@@ -65,7 +66,7 @@ export const AboutSection = () => {
         if (res.ok) {
           const data = await res.json();
           if (data?.bio) setBio(data.bio);
-          if (data?.photo_url) setPhotoUrl(data.photo_url);
+          if (data?.photo_url) setPhotoUrl(optimizeDeliveryUrl(data.photo_url, 900));
         }
       } catch {
         // Non-critical fallback
@@ -112,7 +113,10 @@ export const AboutSection = () => {
                   src={photoUrl || developerPhoto}
                   alt="Nebil Esmael - Full-Stack Developer"
                   className="w-full h-full object-cover object-top"
+                  width={900}
+                  height={1125}
                   loading="lazy"
+                  decoding="async"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-[#0B1115] via-transparent to-transparent" />
                 <div className="absolute inset-0 gta-scanlines opacity-20 pointer-events-none" />

@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { ArrowDown, Github, Linkedin, Mail, Crosshair, Code2, UserCheck, Zap, Volume2, Square } from 'lucide-react';
-import developerPhoto from '@/assets/insuit.png';
+import developerPhoto from '@/assets/insuit.webp';
+import { optimizeDeliveryUrl } from '@/lib/imageOptimization';
 
 const statBars = [
   { label: 'Frontend Architecture', value: 95 },
@@ -54,7 +55,7 @@ export const HeroSection = () => {
         const res = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/profiles`);
         if (res.ok) {
           const data = await res.json();
-          if (data?.photo_url) setProfilePhoto(data.photo_url);
+          if (data?.photo_url) setProfilePhoto(optimizeDeliveryUrl(data.photo_url, 900));
           if (data?.headline) setHeadline(data.headline);
         }
       } catch {
@@ -274,6 +275,10 @@ export const HeroSection = () => {
                     src={profilePhoto || developerPhoto}
                     alt="Nebil Esmael - Full-Stack Developer"
                     className="w-full h-full object-cover object-top contrast-105"
+                    width={900}
+                    height={1125}
+                    decoding="async"
+                    fetchPriority="high"
                   />
                   {/* Emerald GTA Vignette & Scanlines */}
                   <div className="absolute inset-0 bg-gradient-to-t from-[#0B1115] via-transparent to-[#2ecc71]/10 pointer-events-none" />

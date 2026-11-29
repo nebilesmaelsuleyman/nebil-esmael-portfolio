@@ -78,24 +78,24 @@ app.post('/api/upload', upload.single('file'), async (req, res) => {
         fs.mkdirSync(localDir, { recursive: true });
       }
 
-      // Generate unique filename
-      const ext = path.extname(req.file.originalname);
-      const filename = `${Date.now()}-${Math.random().toString(36).substring(2, 9)}${ext}`;
-      const filePath = path.join(localDir, filename);
-
-      // Compress image if it's an image
+      // Compress image if it's an image, then save with a matching extension
       let compressedBuffer = req.file.buffer;
       const isImage = req.file.mimetype.startsWith('image/');
+      let ext = path.extname(req.file.originalname);
 
       if (isImage) {
         compressedBuffer = await sharp(req.file.buffer)
-          .resize(1920, 1080, {
+          .resize(1600, 1600, {
             fit: 'inside',
             withoutEnlargement: true
           })
-          .webp({ quality: 75, effort: 6 })
+          .webp({ quality: 72, effort: 4 })
           .toBuffer();
+        ext = '.webp';
       }
+
+      const filename = `${Date.now()}-${Math.random().toString(36).substring(2, 9)}${ext}`;
+      const filePath = path.join(localDir, filename);
 
       // Save to local filesystem
       fs.writeFileSync(filePath, compressedBuffer);
@@ -130,11 +130,11 @@ app.post('/api/upload', upload.single('file'), async (req, res) => {
 
     if (isImage) {
       compressedBuffer = await sharp(req.file.buffer)
-        .resize(1920, 1080, {
+        .resize(1600, 1600, {
           fit: 'inside',
           withoutEnlargement: true
         })
-        .webp({ quality: 75, effort: 6 })
+        .webp({ quality: 72, effort: 4 })
         .toBuffer();
     }
 

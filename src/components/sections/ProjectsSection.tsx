@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ExternalLink, Github, ChevronLeft, ChevronRight, Crosshair, FolderGit2 } from 'lucide-react';
+import { optimizeDeliveryUrl } from '@/lib/imageOptimization';
 
 interface Project {
   id: string;
@@ -39,7 +40,7 @@ export const ProjectsSection = () => {
             techStack: p.tech_stack || [],
             liveUrl: p.live_url || undefined,
             githubUrl: p.github_url || undefined,
-            imageUrl: p.image_url || undefined,
+            imageUrl: p.image_url ? optimizeDeliveryUrl(p.image_url, 1200) : undefined,
           }));
           setProjects(mappedProjects);
         }

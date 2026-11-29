@@ -5,6 +5,7 @@ import { Plus, Edit2, Trash2, ExternalLink, Github, GripVertical, Eye, EyeOff } 
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { z } from 'zod';
+import { compressImageFile } from '@/lib/imageOptimization';
 
 interface Project {
   id: string;
@@ -160,8 +161,13 @@ export const AdminProjects = ({ userId }: AdminProjectsProps) => {
   };
 
   const uploadImage = async (file: File): Promise<{ url: string; cloudinary_id?: string }> => {
+    const compressed = await compressImageFile(file, {
+      maxWidth: 1600,
+      maxHeight: 1200,
+      quality: 0.72,
+    });
     const formData = new FormData();
-    formData.append('file', file);
+    formData.append('file', compressed);
     const folder = useLocalStorage ? 'projects' : 'portfolio/projects';
     const uploadRes = await fetch(
       `${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/upload?folder=${folder}&local=${useLocalStorage}`,

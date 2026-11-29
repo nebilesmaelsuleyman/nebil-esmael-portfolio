@@ -4,6 +4,7 @@ import { Save, Upload, User } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { z } from 'zod';
+import { compressImageFile } from '@/lib/imageOptimization';
 
 interface Profile {
   id: string;
@@ -123,14 +124,19 @@ export const AdminProfile = ({ userId }: AdminProfileProps) => {
       return;
     }
 
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error('Image must be less than 5MB');
+    if (file.size > 12 * 1024 * 1024) {
+      toast.error('Image must be less than 12MB');
       return;
     }
 
     try {
+      const compressed = await compressImageFile(file, {
+        maxWidth: 1200,
+        maxHeight: 1500,
+        quality: 0.72,
+      });
       const formData = new FormData();
-      formData.append('file', file);
+      formData.append('file', compressed);
       const uploadRes = await fetch(
         `${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/upload?folder=portfolio/profile`,
         {
@@ -161,7 +167,12 @@ export const AdminProfile = ({ userId }: AdminProfileProps) => {
       });
       if (!updateRes.ok) throw new Error('Failed to update profile photo');
 
-      toast.success('Photo uploaded to Cloudinary');
+      const savedKb = Math.max(1, Math.round((file.size - compressed.size) / 1024));
+      toast.success(
+        compressed.size < file.size
+          ? `Photo compressed (${savedKb}KB smaller) and uploaded`
+          : 'Photo uploaded'
+      );
       fetchProfile();
     } catch (error: any) {
       console.error('Error uploading photo:', error);
