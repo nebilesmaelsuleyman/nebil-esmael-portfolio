@@ -16,12 +16,41 @@ dotenv.config();
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// Configure Cloudinary
-cloudinary.config({
-  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
-  api_key: process.env.CLOUDINARY_API_KEY,
-  api_secret: process.env.CLOUDINARY_API_SECRET,
-});
+// Configure Cloudinary. CLOUDINARY_URL is supported in the format:
+// cloudinary://api_key:api_secret@cloud_name
+const getCloudinaryConfig = () => {
+  if (process.env.CLOUDINARY_URL) {
+    try {
+      const url = new URL(process.env.CLOUDINARY_URL);
+      if (url.protocol !== 'cloudinary:' || !url.username || !url.password || !url.hostname) {
+        throw new Error('Invalid Cloudinary URL format');
+      }
+
+      return {
+        cloud_name: url.hostname,
+        api_key: decodeURIComponent(url.username),
+        api_secret: decodeURIComponent(url.password),
+      };
+    } catch (err) {
+      console.error('Invalid CLOUDINARY_URL:', err.message);
+    }
+  }
+
+  if (process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY && process.env.CLOUDINARY_API_SECRET) {
+    return {
+      cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+      api_key: process.env.CLOUDINARY_API_KEY,
+      api_secret: process.env.CLOUDINARY_API_SECRET,
+    };
+  }
+
+  return null;
+};
+
+const cloudinaryConfig = getCloudinaryConfig();
+if (cloudinaryConfig) {
+  cloudinary.config(cloudinaryConfig);
+}
 
 const app = express();
 app.use(cors({
@@ -117,7 +146,7 @@ app.post('/api/upload', upload.single('file'), async (req, res) => {
   }
 
   // Cloudinary upload (original behavior)
-  if (!process.env.CLOUDINARY_CLOUD_NAME || !process.env.CLOUDINARY_API_KEY || !process.env.CLOUDINARY_API_SECRET) {
+  if (!cloudinaryConfig) {
     return res.status(500).json({ error: 'Cloudinary credentials are not configured on the server' });
   }
 
@@ -497,7 +526,7 @@ app.post('/api/voice/synthesize', async (req, res) => {
       return res.status(400).json({ error: 'Text script is required' });
     }
 
-    if (!process.env.CLOUDINARY_CLOUD_NAME || !process.env.CLOUDINARY_API_KEY || !process.env.CLOUDINARY_API_SECRET) {
+    if (!cloudinaryConfig) {
       return res.status(500).json({ error: 'Cloudinary credentials are required to store synthesized audio' });
     }
 
