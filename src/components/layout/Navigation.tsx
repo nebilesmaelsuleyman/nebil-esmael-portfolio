@@ -24,7 +24,7 @@ export const Navigation = () => {
   const [activeIndex, setActiveIndex] = useState(0);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [clock, setClock] = useState('');
-  const [hudTheme, setHudTheme] = useState<HudTheme>('gold');
+  const [hudTheme, setHudTheme] = useState<HudTheme>('cyan');
 
   useEffect(() => {
     const root = document.documentElement;
