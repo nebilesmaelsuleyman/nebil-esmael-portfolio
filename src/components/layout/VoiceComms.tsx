@@ -18,7 +18,7 @@ interface VoiceConfig {
 
 const FALLBACK_CONFIG: VoiceConfig = {
   enabled: true,
-  voice_id: 'en-US-AvaMultilingualNeural',
+  voice_id: 'en-US-AndrewMultilingualNeural',
   speaking_rate: '-3%',
   lines: [
     {
@@ -157,8 +157,7 @@ export const VoiceComms = () => {
         window.speechSynthesis.speak(utterance);
       };
 
-      const audioSrc =
-        line.audio_url || `${apiBase}/api/voice/stream?key=${encodeURIComponent(line.key)}`;
+      const audioSrc = `${apiBase}/api/voice/stream?key=${encodeURIComponent(line.key)}&t=${Date.now()}`;
 
       setIsLoadingAudio(true);
       const audio = new Audio(audioSrc);

@@ -8,16 +8,16 @@ interface VoiceLine {
   script: string;
   audio_url?: string;
   cloudinary_id?: string;
+  audio_source?: 'generated' | 'custom';
+  voice_id?: string;
+  speaking_rate?: string;
 }
 
 const NEURAL_VOICES = [
-  { id: 'en-US-AvaMultilingualNeural', name: '⭐ Ava (Most Natural, Warm & Expressive)' },
-  { id: 'en-US-AndrewMultilingualNeural', name: 'Andrew (Confident, Natural Male)' },
-  { id: 'en-US-EmmaMultilingualNeural', name: 'Emma (Crisp, Modern Studio)' },
-  { id: 'en-US-BrianMultilingualNeural', name: 'Brian (Deep, Calm Narrator)' },
-  { id: 'en-GB-RyanNeural', name: 'Ryan (Smooth British)' },
-  { id: 'en-US-JennyMultilingualNeural', name: 'Jenny (Friendly, Casual)' },
-  { id: 'en-US-GuyNeural', name: 'Guy (Warm, Conversational Male)' },
+  { id: 'en-US-AndrewMultilingualNeural', name: 'Andrew (Default — Confident Natural Male)' },
+  { id: 'en-US-BrianMultilingualNeural', name: 'Brian (Deep, Calm Male)' },
+  { id: 'en-GB-RyanNeural', name: 'Ryan (Smooth British Male)' },
+  { id: 'en-US-GuyNeural', name: 'Guy (Warm Conversational Male)' },
 ];
 
 const SPEAKING_RATES = [
@@ -38,11 +38,11 @@ export const AdminVoice = ({ userId }: AdminVoiceProps) => {
   const [saving, setSaving] = useState(false);
   const [synthesizingKey, setSynthesizingKey] = useState<string | null>(null);
   const [enabled, setEnabled] = useState(true);
-  const [voiceId, setVoiceId] = useState('en-US-AvaMultilingualNeural');
+  const [voiceId, setVoiceId] = useState('en-US-AndrewMultilingualNeural');
   const [speakingRate, setSpeakingRate] = useState('-3%');
   const [lines, setLines] = useState<VoiceLine[]>([]);
-  const [editingLineKey, setEditingLineKey] = useState<string | null>(null); // For inline editing of key/label
-  const [newLine, setNewLine] = useState({ key: '', label: '', script: '' }); // For adding new lines
+  const [editingLineKey, setEditingLineKey] = useState<string | null>(null);
+  const [newLine, setNewLine] = useState({ key: '', label: '', script: '' });
 
   const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
@@ -53,7 +53,7 @@ export const AdminVoice = ({ userId }: AdminVoiceProps) => {
         if (!res.ok) throw new Error('Failed to load voice settings');
         const data = await res.json();
         setEnabled(data.enabled ?? true);
-        setVoiceId(data.voice_id || 'en-US-AvaMultilingualNeural');
+        setVoiceId(data.voice_id || 'en-US-AndrewMultilingualNeural');
         setSpeakingRate(data.speaking_rate || '-3%');
         setLines(data.lines || []);
       } catch (err) {
@@ -113,7 +113,14 @@ export const AdminVoice = ({ userId }: AdminVoiceProps) => {
 
       const updatedLines = lines.map((l) =>
         l.key === key
-          ? { ...l, audio_url: data.url, cloudinary_id: data.cloudinary_id }
+          ? {
+              ...l,
+              audio_url: data.url,
+              cloudinary_id: data.cloudinary_id,
+              audio_source: 'generated' as const,
+              voice_id: data.voice_id,
+              speaking_rate: data.speaking_rate,
+            }
           : l
       );
       setLines(updatedLines);
@@ -141,7 +148,14 @@ export const AdminVoice = ({ userId }: AdminVoiceProps) => {
 
       const updatedLines = lines.map((l) =>
         l.key === key
-          ? { ...l, audio_url: data.url, cloudinary_id: data.cloudinary_id }
+          ? {
+              ...l,
+              audio_url: data.url,
+              cloudinary_id: data.cloudinary_id,
+              audio_source: 'custom' as const,
+              voice_id: undefined,
+              speaking_rate: undefined,
+            }
           : l
       );
       setLines(updatedLines);
@@ -168,7 +182,6 @@ export const AdminVoice = ({ userId }: AdminVoiceProps) => {
       toast.error('Please enter both a key and label for the new line');
       return;
     }
-    // Check for duplicate key
     if (lines.some((l) => l.key === newLine.key.trim())) {
       toast.error('A line with this key already exists');
       return;
@@ -202,7 +215,6 @@ export const AdminVoice = ({ userId }: AdminVoiceProps) => {
       toast.error('Key and label cannot be empty');
       return;
     }
-    // Check for duplicate key (excluding current)
     if (lines.some((l) => l.key === newKey.trim() && l.key !== key)) {
       toast.error('A line with this key already exists');
       return;
@@ -247,7 +259,6 @@ export const AdminVoice = ({ userId }: AdminVoiceProps) => {
         </button>
       </div>
 
-      {/* Global Voice Config */}
       <div className="glass-card p-6 grid sm:grid-cols-3 gap-5">
         <div>
           <label className="block font-mono text-xs uppercase text-muted-foreground mb-2">
@@ -302,7 +313,6 @@ export const AdminVoice = ({ userId }: AdminVoiceProps) => {
         </div>
       </div>
 
-      {/* Custom Scripts per Channel */}
       <div className="space-y-5">
         {lines.map((line) => {
           const isSynth = synthesizingKey === line.key;
@@ -317,7 +327,6 @@ export const AdminVoice = ({ userId }: AdminVoiceProps) => {
                         value={line.key}
                         onChange={(e) => {
                           const newKey = e.target.value;
-                          // Update the key in the line object temporarily for display
                           setLines((prev) =>
                             prev.map((l) => (l.key === line.key ? { ...l, key: newKey } : l))
                           );
@@ -443,7 +452,6 @@ export const AdminVoice = ({ userId }: AdminVoiceProps) => {
         })}
       </div>
 
-      {/* Add New Voice Line Form */}
       <div className="glass-card p-6 space-y-4 border-2 border-dashed border-[#2ecc71]/30">
         <div className="flex items-center gap-2 font-mono text-xs uppercase tracking-widest text-[#2ecc71]">
           <Plus size={14} />

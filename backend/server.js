@@ -382,10 +382,30 @@ app.delete('/api/messages/:id', async (req, res) => {
 });
 
 // Voice Comms Settings & Human-Like Neural Synthesis
+const MALE_NEURAL_VOICE_IDS = new Set([
+  'en-US-AndrewMultilingualNeural',
+  'en-US-BrianMultilingualNeural',
+  'en-GB-RyanNeural',
+  'en-US-GuyNeural',
+]);
+
+const DEFAULT_VOICE_ID = 'en-US-AndrewMultilingualNeural';
+const DEFAULT_SPEAKING_RATE = '-3%';
+
+function normalizeVoiceId(voiceId) {
+  const candidate = String(voiceId || '').trim();
+  return MALE_NEURAL_VOICE_IDS.has(candidate) ? candidate : DEFAULT_VOICE_ID;
+}
+
+function normalizeSpeakingRate(speakingRate) {
+  const normalized = String(speakingRate || '').trim();
+  return /^[-+]\d{1,2}%$/.test(normalized) ? normalized : DEFAULT_SPEAKING_RATE;
+}
+
 // --- Human-like SSML enrichment ---
 // Transforms plain text into natural-sounding SSML with breath pauses,
 // emphasis, pitch variation, and conversational pacing.
-function humanizeTextToSSML(text, voiceId, voiceLocale = 'en-US') {
+function humanizeTextToSSML(text, voiceId, voiceLocale = 'en-US', speakingRate = DEFAULT_SPEAKING_RATE) {
   // 1) Add natural breath pauses after sentences - slightly longer for more natural feel
   let enriched = text
     .replace(/\.\s+/g, '.<break time="450ms"/> ')
@@ -415,7 +435,7 @@ function humanizeTextToSSML(text, voiceId, voiceLocale = 'en-US') {
   const ssml = `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xmlns:mstts="https://www.w3.org/2001/mstts" xml:lang="${voiceLocale}">
   <voice name="${voiceId}">
     <mstts:express-as style="chat" styledegree="1.4">
-      <prosody rate="-5%" pitch="-3%" volume="+3%">
+      <prosody rate="${normalizeSpeakingRate(speakingRate)}" pitch="-3%" volume="+3%">
         ${enriched}
       </prosody>
     </mstts:express-as>
@@ -463,8 +483,8 @@ app.get('/api/voice', async (req, res) => {
     if (setting) return res.json(setting);
     return res.json({
       enabled: true,
-      voice_id: 'en-US-AvaMultilingualNeural',
-      speaking_rate: '-3%',
+      voice_id: DEFAULT_VOICE_ID,
+      speaking_rate: DEFAULT_SPEAKING_RATE,
       lines: DEFAULT_VOICE_LINES,
     });
   } catch (err) {
@@ -479,8 +499,8 @@ app.get('/api/voice/:userId', async (req, res) => {
     return res.json({
       user_id: req.params.userId,
       enabled: true,
-      voice_id: 'en-US-AvaMultilingualNeural',
-      speaking_rate: '-3%',
+      voice_id: DEFAULT_VOICE_ID,
+      speaking_rate: DEFAULT_SPEAKING_RATE,
       lines: DEFAULT_VOICE_LINES,
     });
   } catch (err) {
@@ -492,18 +512,38 @@ app.post('/api/voice', async (req, res) => {
   try {
     const { user_id = 'dev-user', enabled, voice_id, speaking_rate, lines } = req.body;
     let setting = await VoiceSetting.findOne({ user_id });
+    const newVoiceId = normalizeVoiceId(voice_id || setting?.voice_id);
+    const newSpeakingRate = normalizeSpeakingRate(speaking_rate || setting?.speaking_rate);
+
     if (setting) {
+      const voiceChanged = setting.voice_id !== newVoiceId;
+      const rateChanged = setting.speaking_rate !== newSpeakingRate;
+
       if (typeof enabled === 'boolean') setting.enabled = enabled;
-      if (voice_id) setting.voice_id = voice_id;
-      if (speaking_rate) setting.speaking_rate = speaking_rate;
-      if (Array.isArray(lines)) setting.lines = lines;
+      setting.voice_id = newVoiceId;
+      setting.speaking_rate = newSpeakingRate;
+      if (Array.isArray(lines)) {
+        setting.lines = lines.map((line) => {
+          if ((voiceChanged || rateChanged) && line.audio_source !== 'custom') {
+            return {
+              ...line,
+              audio_url: undefined,
+              cloudinary_id: undefined,
+              audio_source: undefined,
+              voice_id: undefined,
+              speaking_rate: undefined,
+            };
+          }
+          return line;
+        });
+      }
       await setting.save();
     } else {
       setting = new VoiceSetting({
         user_id,
         enabled: typeof enabled === 'boolean' ? enabled : true,
-        voice_id: voice_id || 'en-US-AvaMultilingualNeural',
-        speaking_rate: speaking_rate || '-3%',
+        voice_id: newVoiceId,
+        speaking_rate: newSpeakingRate,
         lines: Array.isArray(lines) ? lines : DEFAULT_VOICE_LINES,
       });
       await setting.save();
@@ -518,8 +558,8 @@ app.post('/api/voice/synthesize', async (req, res) => {
   try {
     const {
       text,
-      voice_id = 'en-US-AvaMultilingualNeural',
-      speaking_rate = '-3%',
+      voice_id = DEFAULT_VOICE_ID,
+      speaking_rate = DEFAULT_SPEAKING_RATE,
     } = req.body;
 
     if (!text || !String(text).trim()) {
@@ -530,13 +570,15 @@ app.post('/api/voice/synthesize', async (req, res) => {
       return res.status(500).json({ error: 'Cloudinary credentials are required to store synthesized audio' });
     }
 
+    const selectedVoiceId = normalizeVoiceId(voice_id);
+    const selectedSpeakingRate = normalizeSpeakingRate(speaking_rate);
     const tts = new MsEdgeTTS();
     // Use highest quality MP3 format (96kbps vs 48kbps)
-    await tts.setMetadata(voice_id, OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3);
+    await tts.setMetadata(selectedVoiceId, OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3);
 
     // Build human-like SSML with breath pauses, emphasis, and conversational style
-    const locale = getVoiceLocale(voice_id);
-    const ssml = humanizeTextToSSML(String(text).trim(), voice_id, locale);
+    const locale = getVoiceLocale(selectedVoiceId);
+    const ssml = humanizeTextToSSML(String(text).trim(), selectedVoiceId, locale, selectedSpeakingRate);
 
     // Use rawToStream for full SSML control (bypasses the default prosody template)
     const { audioStream } = tts.rawToStream(ssml);
@@ -559,7 +601,9 @@ app.post('/api/voice/synthesize', async (req, res) => {
       url: result.secure_url,
       cloudinary_id: result.public_id,
       provider: 'edge-neural-hd',
-      voice_id,
+      voice_id: selectedVoiceId,
+      speaking_rate: selectedSpeakingRate,
+      audio_source: 'generated',
     });
   } catch (err) {
     console.error('Voice synthesis error:', err);
@@ -579,23 +623,29 @@ app.get('/api/voice/stream', async (req, res) => {
       return res.status(404).json({ error: 'Voice line not found' });
     }
 
-    if (line.audio_url) {
+    const voiceId = normalizeVoiceId(setting?.voice_id);
+    const speakingRate = normalizeSpeakingRate(setting?.speaking_rate);
+    const locale = getVoiceLocale(voiceId);
+
+    const canUseCachedAudio = line.audio_url && (
+      line.audio_source === 'custom' ||
+      (line.audio_source === 'generated' && line.voice_id === voiceId && line.speaking_rate === speakingRate)
+    );
+
+    if (canUseCachedAudio) {
       return res.redirect(line.audio_url);
     }
-
-    const voiceId = setting?.voice_id || 'en-US-AvaMultilingualNeural';
-    const locale = getVoiceLocale(voiceId);
 
     const tts = new MsEdgeTTS();
     // Use highest quality format
     await tts.setMetadata(voiceId, OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3);
 
     // Build human-like SSML with the same enrichment as the synthesize endpoint
-    const ssml = humanizeTextToSSML(line.script, voiceId, locale);
+    const ssml = humanizeTextToSSML(line.script, voiceId, locale, speakingRate);
     const { audioStream } = tts.rawToStream(ssml);
 
     res.setHeader('Content-Type', 'audio/mpeg');
-    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
     audioStream.pipe(res);
   } catch (err) {
     console.error('Voice stream error:', err);

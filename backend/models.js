@@ -68,13 +68,16 @@ const voiceLineSchema = new mongoose.Schema({
   script: { type: String, required: true },
   audio_url: String,
   cloudinary_id: String,
+  audio_source: { type: String, enum: ['generated', 'custom'], default: undefined },
+  voice_id: String,
+  speaking_rate: String,
 }, { _id: false });
 
 const voiceSettingSchema = new mongoose.Schema({
   user_id: { type: String, required: true, unique: true },
   enabled: { type: Boolean, default: true },
   voice_id: { type: String, default: 'en-US-AndrewMultilingualNeural' },
-  speaking_rate: { type: String, default: '+0%' },
+  speaking_rate: { type: String, default: '-3%' },
   lines: [voiceLineSchema],
 }, { timestamps: true });
 
