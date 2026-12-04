@@ -1,15 +1,9 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowDown, Github, Linkedin, Mail, Crosshair, Code2, UserCheck, Zap, Volume2, Square } from 'lucide-react';
+import { ArrowDown, Github, Linkedin, Mail, Crosshair, Code2, UserCheck, Volume2, Square } from 'lucide-react';
 import developerPhoto from '@/assets/insuit.webp';
 import { optimizeDeliveryUrl } from '@/lib/imageOptimization';
-
-const statBars = [
-  { label: 'Frontend Architecture', value: 95 },
-  { label: 'Backend & APIs', value: 92 },
-  { label: 'Database & Scale', value: 90 },
-  { label: 'DevOps & Cloud', value: 86 },
-];
+import { getApiBaseUrl, normalizeAssetUrl } from '@/lib/api';
 
 const containerVariants = {
   hidden: { opacity: 0 },
@@ -52,10 +46,13 @@ export const HeroSection = () => {
   useEffect(() => {
     const fetchProfile = async () => {
       try {
-        const res = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/profiles`);
+        const res = await fetch(`${getApiBaseUrl()}/api/profiles`);
         if (res.ok) {
           const data = await res.json();
-          if (data?.photo_url) setProfilePhoto(optimizeDeliveryUrl(data.photo_url, 900));
+          if (data?.photo_url) {
+            const photoUrl = normalizeAssetUrl(data.photo_url);
+            if (photoUrl) setProfilePhoto(optimizeDeliveryUrl(photoUrl, 900));
+          }
           if (data?.headline) setHeadline(data.headline);
         }
       } catch {
@@ -136,38 +133,6 @@ export const HeroSection = () => {
                 </>
               )}
             </motion.p>
-
-            {/* GTA Character Stat Bars */}
-            <motion.div
-              variants={itemVariants}
-              className="w-full max-w-xl hud-panel gta-chamfer-sm p-4 sm:p-5 mb-8"
-            >
-              <div className="flex items-center justify-between mb-3">
-                <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-[#2ecc71] flex items-center gap-1.5">
-                  <Zap size={12} />
-                  CHARACTER ATTRIBUTES
-                </span>
-                <span className="font-mono text-[11px] text-gray-400">LVL 03+ EXP</span>
-              </div>
-              <div className="grid sm:grid-cols-2 gap-x-6 gap-y-3">
-                {statBars.map((stat, idx) => (
-                  <div key={stat.label}>
-                    <div className="flex justify-between text-xs font-mono mb-1">
-                      <span className="text-gray-300 uppercase">{stat.label}</span>
-                      <span className="text-[#2ecc71] font-bold">{stat.value}%</span>
-                    </div>
-                    <div className="h-2 bg-[#0B1115] border border-white/10 overflow-hidden">
-                      <motion.div
-                        initial={{ width: 0 }}
-                        animate={{ width: `${stat.value}%` }}
-                        transition={{ duration: 0.9, delay: 0.35 + idx * 0.1, ease: [0.16, 1, 0.3, 1] }}
-                        className="h-full bg-gradient-to-r from-[#27ae60] to-[#2ecc71] shadow-[0_0_10px_rgba(46,204,113,0.6)]"
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </motion.div>
 
             {/* CTA Buttons & Socials */}
             <motion.div variants={itemVariants} className="flex flex-wrap items-center gap-3.5">
@@ -274,7 +239,7 @@ export const HeroSection = () => {
                   <img
                     src={profilePhoto || developerPhoto}
                     alt="Nebil Esmael - Full-Stack Developer"
-                    className="w-full h-full object-cover object-top contrast-105"
+                    className="w-full h-full object-contain object-top contrast-105 lg:object-cover"
                     width={900}
                     height={1125}
                     decoding="async"
