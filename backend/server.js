@@ -130,7 +130,7 @@ app.post('/api/upload', upload.single('file'), async (req, res) => {
       fs.writeFileSync(filePath, compressedBuffer);
 
       // Return local URL
-      const localUrl = `/uploads/${requestedFolder}/${filename}`;
+      const localUrl = `${req.protocol}://${req.get('host')}/uploads/${requestedFolder}/${filename}`;
       return res.json({
         url: localUrl,
         filename: req.file.originalname,

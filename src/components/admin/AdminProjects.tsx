@@ -6,6 +6,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import { compressImageFile } from '@/lib/imageOptimization';
+import { getApiBaseUrl, normalizeAssetUrl } from '@/lib/api';
 
 interface Project {
   id: string;
@@ -65,7 +66,7 @@ export const AdminProjects = ({ userId }: AdminProjectsProps) => {
     }
     setLoading(true);
     try {
-      const res = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/projects/${userId}`);
+      const res = await fetch(`${getApiBaseUrl()}/api/projects/${userId}`);
       if (!res.ok) throw new Error('Failed to load projects');
       const data = await res.json();
       // Sort projects by display_order initially
@@ -90,7 +91,7 @@ export const AdminProjects = ({ userId }: AdminProjectsProps) => {
         display_order: index
       }));
       
-      const res = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/projects/reorder`, {
+      const res = await fetch(`${getApiBaseUrl()}/api/projects/reorder`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ updates })
@@ -100,7 +101,7 @@ export const AdminProjects = ({ userId }: AdminProjectsProps) => {
         // If reorder endpoint doesn't exist, we fallback to updating each individually
         await Promise.all(
           newOrder.map((proj, index) => 
-            fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/projects/${proj.id}`, {
+            fetch(`${getApiBaseUrl()}/api/projects/${proj.id}`, {
               method: 'PUT',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ display_order: index })
@@ -124,9 +125,9 @@ export const AdminProjects = ({ userId }: AdminProjectsProps) => {
         tech_stack: project.tech_stack.join(', '),
         live_url: project.live_url || '',
         github_url: project.github_url || '',
-        image_url: project.image_url || '',
+        image_url: normalizeAssetUrl(project.image_url) || '',
       });
-      setPreviewUrl(project.image_url);
+      setPreviewUrl(normalizeAssetUrl(project.image_url) ?? null);
     } else {
       setEditingProject(null);
       setFormData({
@@ -170,7 +171,7 @@ export const AdminProjects = ({ userId }: AdminProjectsProps) => {
     formData.append('file', compressed);
     const folder = useLocalStorage ? 'projects' : 'portfolio/projects';
     const uploadRes = await fetch(
-      `${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/upload?folder=${folder}&local=${useLocalStorage}`,
+      `${getApiBaseUrl()}/api/upload?folder=${folder}&local=${useLocalStorage}`,
       {
         method: 'POST',
         body: formData,
@@ -241,7 +242,7 @@ export const AdminProjects = ({ userId }: AdminProjectsProps) => {
       };
 
       if (editingProject) {
-        const updateRes = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/projects/${editingProject.id}`, {
+        const updateRes = await fetch(`${getApiBaseUrl()}/api/projects/${editingProject.id}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(projectData)
@@ -249,7 +250,7 @@ export const AdminProjects = ({ userId }: AdminProjectsProps) => {
         if (!updateRes.ok) throw new Error('Failed to update project');
         toast.success('Project updated');
       } else {
-        const insertRes = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/projects`, {
+        const insertRes = await fetch(`${getApiBaseUrl()}/api/projects`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ ...projectData, display_order: projects.length })
@@ -270,7 +271,7 @@ export const AdminProjects = ({ userId }: AdminProjectsProps) => {
 
   const toggleVisibility = async (project: Project) => {
     try {
-      const res = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/projects/${project.id}`, {
+      const res = await fetch(`${getApiBaseUrl()}/api/projects/${project.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ is_visible: !project.is_visible })
@@ -288,7 +289,7 @@ export const AdminProjects = ({ userId }: AdminProjectsProps) => {
     if (!confirm('Are you sure you want to delete this project?')) return;
 
     try {
-      const res = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/projects/${id}`, {
+      const res = await fetch(`${getApiBaseUrl()}/api/projects/${id}`, {
         method: 'DELETE'
       });
       if (!res.ok) throw new Error('Failed to delete project');
@@ -349,7 +350,7 @@ export const AdminProjects = ({ userId }: AdminProjectsProps) => {
 
                 {project.image_url && (
                   <div className="w-16 h-12 rounded overflow-hidden flex-shrink-0">
-                    <img src={project.image_url} alt={project.title} className="w-full h-full object-cover" />
+                    <img src={normalizeAssetUrl(project.image_url)} alt={project.title} className="w-full h-full object-cover" />
                   </div>
                 )}
 

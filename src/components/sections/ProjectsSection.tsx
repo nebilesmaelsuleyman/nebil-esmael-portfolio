@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ExternalLink, Github, ChevronLeft, ChevronRight, Crosshair, FolderGit2 } from 'lucide-react';
 import { optimizeDeliveryUrl } from '@/lib/imageOptimization';
+import { getApiBaseUrl, normalizeAssetUrl } from '@/lib/api';
 
 interface Project {
   id: string;
@@ -27,7 +28,7 @@ export const ProjectsSection = () => {
     const fetchProjects = async () => {
       try {
         const res = await fetch(
-          `${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/projects?is_visible=true`
+          `${getApiBaseUrl()}/api/projects?is_visible=true`
         );
         if (!res.ok) throw new Error('Failed to fetch projects');
         const data = await res.json();
@@ -40,7 +41,7 @@ export const ProjectsSection = () => {
             techStack: p.tech_stack || [],
             liveUrl: p.live_url || undefined,
             githubUrl: p.github_url || undefined,
-            imageUrl: p.image_url ? optimizeDeliveryUrl(p.image_url, 1200) : undefined,
+            imageUrl: p.image_url ? optimizeDeliveryUrl(normalizeAssetUrl(p.image_url)!, 1200) : undefined,
           }));
           setProjects(mappedProjects);
         }
